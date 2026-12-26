@@ -3,7 +3,15 @@
 // - Getting Started      https://dearimgui.com/getting-started
 // - Documentation        https://dearimgui.com/docs (same as your local docs/ folder).
 
-#include "deps.h"
+#include <numeric>
+#include <filesystem>
+#include <algorithm>
+#include <iostream>
+#include <vector>
+#include <string>
+
+#include "filedialog.h"
+#include "glfwdep.h"
 
 void darkenWindowTopbar(GLFWwindow* window){
     HWND hwnd = glfwGetWin32Window(window);
@@ -11,81 +19,132 @@ void darkenWindowTopbar(GLFWwindow* window){
     DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &useDarkMode, sizeof(useDarkMode));
 }
 
-// Main code
+//// UI CONFIGURATION ////
+constexpr ImVec4 BG_COLOR = ImVec4(0.1, 0.1, 0.1, 1);
+constexpr ImVec2 ORIGIN_MARGIN = ImVec2(12.0, 12.0);
+
 int main(int, char**){
     glfw::InitErrorCallback();
     if (!glfw::Init()){
         return 1;
     }
-
-    const char* glsl_version = nullptr;
     
     glfw::WindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfw::WindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
 
-    // Valid on GLFW 3.3+ only
     auto* monitor = glfw::GetPrimaryMonitor();
     float mainScale = ImGui_ImplGlfw_GetContentScaleForMonitor(monitor); 
     int width = 1280 * mainScale;
     int height = 800 * mainScale;
-
+    
     auto* window = glfw::MakeWindow(width, height, "NiceAudio huh");
     if (window == nullptr) return 1;
 
     glfw::MakeContextCurrent(window);
     glfw::SwapInterval(1); // Enable vsync
     darkenWindowTopbar(window);
-
+    
     IMGUI_CHECKVERSION();
-
+    
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO(); (void)io;
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;     // Enable Keyboard Controls
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;      // Enable Gamepad Controls
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard; 
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;    
 
     // Setup Dear ImGui style
     ImGuiStyle& style = ImGui::GetStyle();
     ImGui::StyleColorsDark();
-    // ImGui::StyleColorsLight();
-    // style.FontSizeBase = 16.0f;           // Default to 13.0f when unspecified, which allows crisp legacy font for non-4K screens.
     style.FrameRounding = 3.0f;
     style.GrabRounding = 3.0f;
-
-    style.ScaleAllSizes(mainScale);        // Bake a fixed style scale. (until we have a solution for dynamic style scaling, changing this requires resetting Style + calling this again)
-    style.FontScaleDpi = mainScale;        // Set initial font scale. (in docking branch: using io.ConfigDpiScaleFonts=true automatically overrides this for every window depending on the current monitor)
-
+    style.ScaleAllSizes(mainScale);
+    style.FontScaleDpi = mainScale;
+    
+    const char* glsl_version = nullptr;
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init(glsl_version);
 
-    ImVec4 bgColor = ImVec4(0.09f, 0.09f, 0.11f, 1.00f); // MODIFY THIS FOR CUSTOM BG COLOR
-
     auto renderFrame = [&]() {
+        if (FileDialog::IsReady()){
+            auto fileNames = FileDialog::ConsumeFiles();
+            for (const std::string& file: fileNames){
+                
+            }
+        }
+        
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
 
         /*///////////// MAIN WINDOW /////////////*/ {
+            ImVec2 windowSize = ImGui::GetIO().DisplaySize;
             ImGui::SetNextWindowPos(ImVec2(0, 0));
-            ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
+            ImGui::SetNextWindowSize(windowSize);
 
             ImGuiWindowFlags widgetFlags = ImGuiWindowFlags_NoDecoration;
             widgetFlags |= ImGuiWindowFlags_NoMove;
             widgetFlags |= ImGuiWindowFlags_NoBackground;
 
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ORIGIN_MARGIN);
             ImGui::Begin("nobody sees this text", nullptr, widgetFlags);
+            ImGui::PopStyleVar();
 
-            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.08f, 0.08f, 0.09f, 1.00f)); // Dark gray-black
-            ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f);                       // Rounded corners
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 12.0f));       // Inner padding
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.08f, 0.08f, 0.08f, 1.00f));
+            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.2f, 0.2f, 0.2f, 1.00f));
+            ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 12.0f));   
+            
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(15, 15));
+            float panelSizeY = windowSize.y - (ORIGIN_MARGIN.y * 2);
+            if (ImGui::BeginChild("lhs", ImVec2(450, panelSizeY), ImGuiChildFlags_Borders)){
+                ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
 
-            if (ImGui::BeginChild("DarkPanel", ImVec2(300, 1000), ImGuiChildFlags_Borders)){
-                ImGui::Text("Elements inside the dark box");
-                ImGui::Button("Click me");
+                if (ImGui::BeginChild("inner lhs", ImVec2(450, panelSizeY - 100))){
+                    ImGui::PushFont(nullptr, 20.0f);
+                    ImGui::Text("Library");
+                    ImGui::PopFont();   
+                }
+                ImGui::EndChild();
+
+                ImGui::PopStyleColor(2);
+
+                ////////////// BUTTONS //////////////
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.19, 0.19, 0.19, 1));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.13, 0.13, 0.13, 1));
+                ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.25, 0.25, 0.25, 1));
+                ImGui::PushFont(nullptr, 20);
+
+                if (ImGui::Button("Import Locally", ImVec2(-1, 50))){
+                    if (!FileDialog::IsActive()){
+                        FileDialog::PollFiles();
+                    }
+                }
+
+                ImGui::PopStyleColor(3);
+                ImGui::PopFont();
             }
-            ImGui::EndChild(); // Always call EndChild() outside the if-block!
+            ImGui::EndChild();
+            ImGui::SameLine(0.0f, ORIGIN_MARGIN.x * 0.75);
+            ImGui::PopStyleVar();
 
             ImGui::PopStyleVar(2);
-            ImGui::PopStyleColor();
+            ImGui::PopStyleColor(2);
+
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.08f, 0.08f, 0.08f, 1.00f));
+            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.2f, 0.2f, 0.2f, 1.00f));
+            ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 12.0f));   
+
+            ImGui::BeginGroup();
+            float rhsPanelSizeX = windowSize.x - 450 - ORIGIN_MARGIN.x * 3;
+            if (ImGui::BeginChild("rhs", ImVec2(rhsPanelSizeX, panelSizeY), ImGuiChildFlags_Borders)){
+                
+            }
+            ImGui::EndChild(); 
+            ImGui::EndGroup();
+
+            ImGui::PopStyleVar(2);
+            ImGui::PopStyleColor(2);
 
             ImGui::End();
         }
@@ -94,9 +153,10 @@ int main(int, char**){
 
         int displayW, displayH;
         glfw::GetFramebufferSize(window, &displayW, &displayH);
-
         glViewport(0, 0, displayW, displayH);
-        glClearColor(bgColor.x * bgColor.w, bgColor.y * bgColor.w, bgColor.z * bgColor.w, bgColor.w);
+
+        auto bg = BG_COLOR;
+        glClearColor(bg.x * bg.w, bg.y * bg.w, bg.z * bg.w, bg.w);
         glClear(GL_COLOR_BUFFER_BIT);
 
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
