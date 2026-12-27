@@ -4,12 +4,13 @@
 // - Documentation        https://dearimgui.com/docs (same as your local docs/ folder).
 
 #include <numeric>
-#include <filesystem>
+
 #include <algorithm>
 #include <iostream>
 #include <vector>
 #include <string>
 
+#include "filehandler.h"
 #include "filedialog.h"
 #include "glfwdep.h"
 
@@ -17,6 +18,12 @@ void darkenWindowTopbar(GLFWwindow* window){
     HWND hwnd = glfwGetWin32Window(window);
     BOOL useDarkMode = TRUE;
     DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &useDarkMode, sizeof(useDarkMode));
+}
+
+void ensure(bool con, std::string description){
+    if (con){
+        throw std::runtime_error(description);
+    }
 }
 
 //// UI CONFIGURATION ////
@@ -63,14 +70,27 @@ int main(int, char**){
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init(glsl_version);
 
+    ////////////////////////////////////////////////
+    std::string AppDirectory{};
+    if (!FileSys::GetAppDirectory(AppDirectory)){
+        throw std::runtime_error("Cannot get or create NiceAudio directory: " + AppDirectory);
+    }
+
+    std::cout << "Storage Directory: " << AppDirectory << "\n";
+
+    auto importLocally = [&](){
+        auto fileNames = FileDialog::ConsumeFiles();
+        for (const std::string& file: fileNames){
+            auto res = FileSys::DuplicateFile(file, AppDirectory);
+            ensure(res != "", "Cannot copy file to NiceAudio directory: " + AppDirectory);
+        }
+    };
+    
     auto renderFrame = [&]() {
         if (FileDialog::IsReady()){
-            auto fileNames = FileDialog::ConsumeFiles();
-            for (const std::string& file: fileNames){
-                
-            }
+            importLocally();
         }
-        
+
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
@@ -181,7 +201,7 @@ int main(int, char**){
         }
         renderFrame();
     }
-
+    
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();
