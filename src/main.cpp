@@ -10,9 +10,9 @@
 #include <vector>
 #include <string>
 
-#include "filehandler.h"
-#include "filedialog.h"
+#include "filesys.h"
 #include "glfwdep.h"
+#include "ffdep.h"
 
 void darkenWindowTopbar(GLFWwindow* window){
     HWND hwnd = glfwGetWin32Window(window);
@@ -21,7 +21,7 @@ void darkenWindowTopbar(GLFWwindow* window){
 }
 
 void ensure(bool con, std::string description){
-    if (con){
+    if (!con){
         throw std::runtime_error(description);
     }
 }
@@ -70,19 +70,26 @@ int main(int, char**){
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init(glsl_version);
 
-    ////////////////////////////////////////////////
+    //////////////////////// MAIN LOGIC ////////////////////////
     std::string AppDirectory{};
-    if (!FileSys::GetAppDirectory(AppDirectory)){
-        throw std::runtime_error("Cannot get or create NiceAudio directory: " + AppDirectory);
-    }
+    std::string AudioDirectory{};
+    ensure(FileSys::GetAppDirectory(AppDirectory), "Cannot get or create NiceAudio directory: " + AppDirectory);
+    ensure(FileSys::CreateDirectory(AppDirectory, "data", AudioDirectory), "Cannot get or create Nice Audio's audio directory: " + AppDirectory);
 
+    std::string FFmpegPath = ffmpeg::ExtractSource(AppDirectory);
+
+    std::string currentDirectory = AppDirectory;
+    std::string currentFile = "";
+
+    std::cout << "\n";
     std::cout << "Storage Directory: " << AppDirectory << "\n";
+    std::cout << "FFmpeg Path" << FFmpegPath << "\n";
 
     auto importLocally = [&](){
         auto fileNames = FileDialog::ConsumeFiles();
         for (const std::string& file: fileNames){
-            auto res = FileSys::DuplicateFile(file, AppDirectory);
-            ensure(res != "", "Cannot copy file to NiceAudio directory: " + AppDirectory);
+            auto res = FileSys::DuplicateFile(file, AudioDirectory);
+            ensure(res != "", "Cannot copy file to NiceAudio directory: " + AudioDirectory);
         }
     };
     
@@ -94,7 +101,7 @@ int main(int, char**){
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
-
+        
         /*///////////// MAIN WINDOW /////////////*/ {
             ImVec2 windowSize = ImGui::GetIO().DisplaySize;
             ImGui::SetNextWindowPos(ImVec2(0, 0));
@@ -118,17 +125,27 @@ int main(int, char**){
             if (ImGui::BeginChild("lhs", ImVec2(450, panelSizeY), ImGuiChildFlags_Borders)){
                 ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
                 ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
-
+                
                 if (ImGui::BeginChild("inner lhs", ImVec2(450, panelSizeY - 100))){
                     ImGui::PushFont(nullptr, 20.0f);
                     ImGui::Text("Library");
                     ImGui::PopFont();   
+
+                    for (const std::string& audioFile: FileSys::GetDirChildren(AudioDirectory)){
+                        if (ImGui::Button(audioFile.c_str())){
+                            if (FileSys::IsRegularFile(audioFile)){
+                                currentFile = audioFile;
+                            } else if (FileSys::IsDirectory(audioFile)){
+                                currentDirectory = audioFile;
+                                currentFile = "";
+                            }
+                        }
+                    }
                 }
                 ImGui::EndChild();
 
                 ImGui::PopStyleColor(2);
 
-                ////////////// BUTTONS //////////////
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.19, 0.19, 0.19, 1));
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.13, 0.13, 0.13, 1));
                 ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.25, 0.25, 0.25, 1));
@@ -150,6 +167,7 @@ int main(int, char**){
             ImGui::PopStyleVar(2);
             ImGui::PopStyleColor(2);
 
+            //////////////////////// RHS ////////////////////////
             ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.08f, 0.08f, 0.08f, 1.00f));
             ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.2f, 0.2f, 0.2f, 1.00f));
             ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0f);
@@ -158,7 +176,16 @@ int main(int, char**){
             ImGui::BeginGroup();
             float rhsPanelSizeX = windowSize.x - 450 - ORIGIN_MARGIN.x * 3;
             if (ImGui::BeginChild("rhs", ImVec2(rhsPanelSizeX, panelSizeY), ImGuiChildFlags_Borders)){
-                
+                ImVec2 region = ImGui::GetContentRegionAvail();
+                ImVec2 textSize = ImGui::CalcTextSize(currentFile.c_str());
+
+                ImVec2 nextPos = ImVec2(
+                    ImGui::GetCursorPosX() + (region.x - textSize.x) * 0.5f,
+                    ImGui::GetCursorPosY() + (region.y - textSize.y) * 0.5f
+                );
+
+                ImGui::SetCursorPos(nextPos);
+                ImGui::TextUnformatted(currentFile.c_str());
             }
             ImGui::EndChild(); 
             ImGui::EndGroup();

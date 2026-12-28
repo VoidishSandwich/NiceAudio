@@ -1,3 +1,5 @@
 .vscode
 runcmd.txt
 imgui.ini
+out/
+.exe
