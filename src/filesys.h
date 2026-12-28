@@ -56,6 +56,10 @@ namespace FileSys {
         return file::path(fileName).extension().string();
     }
 
+    inline std::string GetDestinationPath(const std::string& fileName, const std::string& destFolder){
+        return (file::path(destFolder) / file::path(fileName).filename()).string();
+    }
+
     inline bool IsDirectory(const std::string& path) {
         std::error_code err;
         return file::is_directory(path, err); // Returns false if missing or on error
@@ -69,7 +73,7 @@ namespace FileSys {
     // returns "" when no errors
     inline std::string DuplicateFile(const std::string& fileName, const std::string& destFolder) {
         std::error_code err;
-        auto destPath = file::path(destFolder) / file::path(fileName).filename();
+        auto destPath = file::path(GetDestinationPath(fileName, destFolder));
         file::copy_file(fileName, destPath, OverwriteExisting, err);
        
         return (err ? err.message() : "");

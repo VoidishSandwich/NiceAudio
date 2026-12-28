@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <vector>
 
+#include <windows.h>
+
 namespace file = std::filesystem;
 
 extern "C" {
@@ -15,16 +17,13 @@ extern "C" {
     extern const char _binary_src_lib_ffmpeg_exe_end[];
 }
 
-#define OpenPipe _popen
-#define ClosePipe _pclose
-
 #define ffmpegExeStart _binary_src_lib_ffmpeg_exe_start
 #define ffmpegExeEnd _binary_src_lib_ffmpeg_exe_end
 
 namespace ffmpeg {
     struct AudioData {
         std::vector<float> Samples; // Mono float samples [-1.0, 1.0]
-        double Duration = 0.0;      // Duration in seconds
+        double Duration = -1.0;     // Duration in seconds, or -1 on failure
     };
     
     inline std::string ExtractSource(const std::string& homeDir){
@@ -68,29 +67,85 @@ namespace ffmpeg {
         return std::system(cmd.c_str()) == 0;
     }
 
-    inline AudioData DecodeAudio(const std::string& ffmpegPath, const std::string& audioPath, int sampleRate = 44100) {
-        std::string cmd = "\"" + ffmpegPath + "\" -nostdin -hide_banner -loglevel error -i \"" + audioPath;
-        cmd += "\" -vn -ac 1 -ar " + std::to_string(sampleRate);
-        cmd += " -f f32le pipe:1";
-
-        auto* pipe = OpenPipe(cmd.c_str(), "rb");
-        if (!pipe) return {};
-
-        AudioData data;
-        float buffer[4096];
-        std::size_t readCount = 0;
-
-        while ((readCount = std::fread(buffer, sizeof(float), 4096, pipe)) > 0) {
-            data.Samples.insert(data.Samples.end(), buffer, buffer + readCount);
+    inline std::wstring Utf8ToWide(const std::string& text){
+        if (text.empty()){
+            return {};
         }
-        ClosePipe(pipe);
+        const int size = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, nullptr, 0);
+        if (size <= 0){
+            return {};
+        }
+        std::wstring result(static_cast<std::size_t>(size), L'\0');
+        if (MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, result.data(), size) <= 0){
+            return {};
+        }
+        result.resize(static_cast<std::size_t>(size - 1));
+        return result;
+    }
 
-        data.Duration = static_cast<double>(data.Samples.size()) / sampleRate;
+    inline std::wstring QuoteArgument(const std::string& argument){
+        return L"\"" + Utf8ToWide(argument) + L"\"";
+    }
+
+    inline AudioData DecodeAudio(const std::string& ffmpegPath, const std::string& audioPath, int sampleRate = 44100) {
+        AudioData data;
+        SECURITY_ATTRIBUTES security{};
+        security.nLength = sizeof(security);
+        security.bInheritHandle = TRUE;
+
+        HANDLE readPipe = nullptr;
+        HANDLE writePipe = nullptr;
+        if (!CreatePipe(&readPipe, &writePipe, &security, 0)){
+            return data;
+        }
+        if (!SetHandleInformation(readPipe, HANDLE_FLAG_INHERIT, 0)){
+            CloseHandle(readPipe);
+            CloseHandle(writePipe);
+            return data;
+        }
+
+        std::wstring commandLine = QuoteArgument(ffmpegPath);
+        commandLine += L" -nostdin -hide_banner -loglevel error -i ";
+        commandLine += QuoteArgument(audioPath);
+        commandLine += L" -vn -ac 1 -ar " + std::to_wstring(sampleRate) + L" -f f32le pipe:1";
+
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        startup.dwFlags = STARTF_USESTDHANDLES;
+        startup.hStdOutput = writePipe;
+        startup.hStdInput = nullptr;
+        startup.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+
+        PROCESS_INFORMATION process{};
+        if (!CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, TRUE,
+                            CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process)){
+            CloseHandle(readPipe);
+            CloseHandle(writePipe);
+            return data;
+        }
+        CloseHandle(writePipe);
+
+        unsigned char bytes[4096];
+        DWORD bytesRead = 0;
+        while (ReadFile(readPipe, bytes, sizeof(bytes), &bytesRead, nullptr) && bytesRead > 0){
+            const std::size_t floatCount = bytesRead / sizeof(float);
+            const float* samples = reinterpret_cast<const float*>(bytes);
+            data.Samples.insert(data.Samples.end(), samples, samples + floatCount);
+        }
+        CloseHandle(readPipe);
+
+        WaitForSingleObject(process.hProcess, INFINITE);
+        DWORD exitCode = 1;
+        GetExitCodeProcess(process.hProcess, &exitCode);
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+
+        if (exitCode == 0){
+            data.Duration = static_cast<double>(data.Samples.size()) / sampleRate;
+        }
         return data;
     }
 }
 
-#undef OpenPipe
-#undef ClosePipe
 #undef ffmpegExeStart
 #undef ffmpegExeEnd

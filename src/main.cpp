@@ -3,10 +3,12 @@
 // - Getting Started      https://dearimgui.com/getting-started
 // - Documentation        https://dearimgui.com/docs (same as your local docs/ folder).
 
-#include <numeric>
-
+#include <unordered_map>
 #include <algorithm>
 #include <iostream>
+#include <numeric>
+#include <cstdio>
+#include <cmath>
 #include <vector>
 #include <string>
 
@@ -29,6 +31,27 @@ void ensure(bool con, std::string description){
 //// UI CONFIGURATION ////
 constexpr ImVec4 BG_COLOR = ImVec4(0.1, 0.1, 0.1, 1);
 constexpr ImVec2 ORIGIN_MARGIN = ImVec2(12.0, 12.0);
+
+std::unordered_map<std::string, ffmpeg::AudioData> AudioDatum;
+
+std::string FormatDuration(double duration){
+    if (!std::isfinite(duration) || duration < 0.0){
+        return "Unknown";
+    }
+
+    const int totalSeconds = static_cast<int>(duration + 0.5);
+    const int hours = totalSeconds / 3600;
+    const int minutes = (totalSeconds % 3600) / 60;
+    const int seconds = totalSeconds % 60;
+
+    char buffer[32];
+    if (hours > 0){
+        std::snprintf(buffer, sizeof(buffer), "%d:%02d:%02d", hours, minutes, seconds);
+    } else {
+        std::snprintf(buffer, sizeof(buffer), "%d:%02d", minutes, seconds);
+    }
+    return buffer;
+}
 
 int main(int, char**){
     glfw::InitErrorCallback();
@@ -89,7 +112,10 @@ int main(int, char**){
         auto fileNames = FileDialog::ConsumeFiles();
         for (const std::string& file: fileNames){
             auto res = FileSys::DuplicateFile(file, AudioDirectory);
-            ensure(res != "", "Cannot copy file to NiceAudio directory: " + AudioDirectory);
+            ensure(res == "", "Cannot copy file to NiceAudio directory: " + res);
+
+            const std::string copiedPath = FileSys::GetDestinationPath(file, AudioDirectory);
+            AudioDatum[copiedPath] = ffmpeg::DecodeAudio(FFmpegPath, copiedPath);
         }
     };
     
@@ -101,7 +127,7 @@ int main(int, char**){
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
-        
+
         /*///////////// MAIN WINDOW /////////////*/ {
             ImVec2 windowSize = ImGui::GetIO().DisplaySize;
             ImGui::SetNextWindowPos(ImVec2(0, 0));
@@ -130,11 +156,14 @@ int main(int, char**){
                     ImGui::PushFont(nullptr, 20.0f);
                     ImGui::Text("Library");
                     ImGui::PopFont();   
-
+                    
                     for (const std::string& audioFile: FileSys::GetDirChildren(AudioDirectory)){
                         if (ImGui::Button(audioFile.c_str())){
                             if (FileSys::IsRegularFile(audioFile)){
                                 currentFile = audioFile;
+                                if (!AudioDatum.contains(currentFile)){
+                                    AudioDatum[currentFile] = ffmpeg::DecodeAudio(FFmpegPath, currentFile);
+                                }
                             } else if (FileSys::IsDirectory(audioFile)){
                                 currentDirectory = audioFile;
                                 currentFile = "";
@@ -186,6 +215,11 @@ int main(int, char**){
 
                 ImGui::SetCursorPos(nextPos);
                 ImGui::TextUnformatted(currentFile.c_str());
+                
+                const auto audioData = AudioDatum.find(currentFile);
+                const double duration = audioData != AudioDatum.end() ? audioData->second.Duration : 0.0;
+                const std::string durationText = currentFile.empty() ? "" : FormatDuration(duration);
+                ImGui::TextUnformatted(durationText.c_str());
             }
             ImGui::EndChild(); 
             ImGui::EndGroup();
