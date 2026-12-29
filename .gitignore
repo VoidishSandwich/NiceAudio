@@ -2,4 +2,4 @@
 runcmd.txt
 imgui.ini
 out/
-.exe
+*.exe

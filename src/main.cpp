@@ -12,6 +12,7 @@
 #include <vector>
 #include <string>
 
+#include "vendor/icons.h"
 #include "filesys.h"
 #include "glfwdep.h"
 #include "ffdep.h"
@@ -28,6 +29,10 @@ void ensure(bool con, std::string description){
         throw std::runtime_error(description);
     }
 }
+
+constexpr unsigned char kFaSolidFont[] = {
+    #embed "fonts/Font Awesome 6 Free-Solid-900.otf"
+};
 
 //// UI CONFIGURATION ////
 constexpr ImVec4 BG_COLOR = ImVec4(0.1, 0.1, 0.1, 1);
@@ -52,6 +57,32 @@ std::string FormatDuration(double duration){
         std::snprintf(buffer, sizeof(buffer), "%d:%02d", minutes, seconds);
     }
     return buffer;
+}
+
+void SetupFonts() {
+    ImGuiIO& io = ImGui::GetIO();
+    float baseFontSize = 18.0f;
+
+    ImFontConfig base_config;
+    base_config.SizePixels = baseFontSize;
+    io.Fonts->AddFontDefaultVector(&base_config);
+
+    float iconFontSize = baseFontSize * 2.0f / 3.0f;
+    static const ImWchar icons_ranges[] = { ICON_MIN_FA, ICON_MAX_16_FA, 0 };
+
+    ImFontConfig icons_config;
+    icons_config.MergeMode = true;
+    icons_config.PixelSnapH = true;
+    icons_config.GlyphMinAdvanceX = iconFontSize;
+    icons_config.FontDataOwnedByAtlas = false;
+
+    io.Fonts->AddFontFromMemoryTTF(
+        const_cast<unsigned char*>(kFaSolidFont),
+        static_cast<int>(sizeof(kFaSolidFont)),
+        iconFontSize,
+        &icons_config,
+        icons_ranges
+    );
 }
 
 int main(int, char**){
@@ -81,6 +112,8 @@ int main(int, char**){
     ImGuiIO& io = ImGui::GetIO(); (void)io;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard; 
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;    
+
+    SetupFonts();
 
     // Setup Dear ImGui style
     ImGuiStyle& style = ImGui::GetStyle();
@@ -225,11 +258,16 @@ int main(int, char**){
                 ImGui::SetCursorPos(nextPos);
                 ImGui::TextUnformatted(currentFile.c_str());
 
-                const auto trackIt = AudioTracks.find(currentFile);
+                auto trackIt = AudioTracks.find(currentFile);
+                auto& track = trackIt->second;
+
                 if (trackIt != AudioTracks.end()){
                     ImGui::TextUnformatted(FormatDuration(trackIt->second.Duration).c_str());
-                    if (ImGui::Button("Play Audio")){
-                        Audio::Resume(trackIt->second);
+
+                    if (!Audio::IsPlaying(track)){
+                        if (ImGui::Button(ICON_FA_CIRCLE_PLAY)) Audio::Resume(track);
+                    } else {
+                        if (ImGui::Button(ICON_FA_CIRCLE_STOP)) Audio::Stop(track);
                     }
                 } else if (!currentFile.empty()){
                     ImGui::TextUnformatted("Audio is not loaded");
