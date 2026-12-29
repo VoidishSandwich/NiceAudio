@@ -15,6 +15,7 @@
 #include "filesys.h"
 #include "glfwdep.h"
 #include "ffdep.h"
+#include "audio.h"
 
 void darkenWindowTopbar(GLFWwindow* window){
     HWND hwnd = glfwGetWin32Window(window);
@@ -32,7 +33,7 @@ void ensure(bool con, std::string description){
 constexpr ImVec4 BG_COLOR = ImVec4(0.1, 0.1, 0.1, 1);
 constexpr ImVec2 ORIGIN_MARGIN = ImVec2(12.0, 12.0);
 
-std::unordered_map<std::string, ffmpeg::AudioData> AudioDatum;
+std::unordered_map<std::string, AudioTrack> AudioTracks;
 
 std::string FormatDuration(double duration){
     if (!std::isfinite(duration) || duration < 0.0){
@@ -106,7 +107,7 @@ int main(int, char**){
 
     std::cout << "\n";
     std::cout << "Storage Directory: " << AppDirectory << "\n";
-    std::cout << "FFmpeg Path" << FFmpegPath << "\n";
+    std::cout << "FFmpeg Path: " << FFmpegPath << "\n";
 
     auto importLocally = [&](){
         auto fileNames = FileDialog::ConsumeFiles();
@@ -114,8 +115,12 @@ int main(int, char**){
             auto res = FileSys::DuplicateFile(file, AudioDirectory);
             ensure(res == "", "Cannot copy file to NiceAudio directory: " + res);
 
-            const std::string copiedPath = FileSys::GetDestinationPath(file, AudioDirectory);
-            AudioDatum[copiedPath] = ffmpeg::DecodeAudio(FFmpegPath, copiedPath);
+            std::string copiedPath = FileSys::GetDestinationPath(file, AudioDirectory);
+            try {
+                AudioTracks.try_emplace(copiedPath, FFmpegPath, copiedPath);
+            } catch (const std::exception& error) {
+                std::cerr << "Cannot load audio file " << copiedPath << ": " << error.what() << "\n";
+            }
         }
     };
     
@@ -161,8 +166,12 @@ int main(int, char**){
                         if (ImGui::Button(audioFile.c_str())){
                             if (FileSys::IsRegularFile(audioFile)){
                                 currentFile = audioFile;
-                                if (!AudioDatum.contains(currentFile)){
-                                    AudioDatum[currentFile] = ffmpeg::DecodeAudio(FFmpegPath, currentFile);
+                                if (!AudioTracks.contains(currentFile)){
+                                    try {
+                                        AudioTracks.try_emplace(currentFile, FFmpegPath, currentFile);
+                                    } catch (const std::exception& error) {
+                                        std::cerr << "Cannot load audio file " << currentFile << ": " << error.what() << "\n";
+                                    }
                                 }
                             } else if (FileSys::IsDirectory(audioFile)){
                                 currentDirectory = audioFile;
@@ -215,11 +224,16 @@ int main(int, char**){
 
                 ImGui::SetCursorPos(nextPos);
                 ImGui::TextUnformatted(currentFile.c_str());
-                
-                const auto audioData = AudioDatum.find(currentFile);
-                const double duration = audioData != AudioDatum.end() ? audioData->second.Duration : 0.0;
-                const std::string durationText = currentFile.empty() ? "" : FormatDuration(duration);
-                ImGui::TextUnformatted(durationText.c_str());
+
+                const auto trackIt = AudioTracks.find(currentFile);
+                if (trackIt != AudioTracks.end()){
+                    ImGui::TextUnformatted(FormatDuration(trackIt->second.Duration).c_str());
+                    if (ImGui::Button("Play Audio")){
+                        Audio::Resume(trackIt->second);
+                    }
+                } else if (!currentFile.empty()){
+                    ImGui::TextUnformatted("Audio is not loaded");
+                }
             }
             ImGui::EndChild(); 
             ImGui::EndGroup();
