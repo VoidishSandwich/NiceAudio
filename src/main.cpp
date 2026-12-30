@@ -17,28 +17,13 @@
 #include "glfwdep.h"
 #include "ffdep.h"
 #include "audio.h"
+#include "mygui.h"
 
 void darkenWindowTopbar(GLFWwindow* window){
     HWND hwnd = glfwGetWin32Window(window);
     BOOL useDarkMode = TRUE;
     DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &useDarkMode, sizeof(useDarkMode));
 }
-
-void ensure(bool con, std::string description){
-    if (!con){
-        throw std::runtime_error(description);
-    }
-}
-
-constexpr unsigned char kFaSolidFont[] = {
-    #embed "fonts/Font Awesome 6 Free-Solid-900.otf"
-};
-
-//// UI CONFIGURATION ////
-constexpr ImVec4 BG_COLOR = ImVec4(0.1, 0.1, 0.1, 1);
-constexpr ImVec2 ORIGIN_MARGIN = ImVec2(12.0, 12.0);
-
-std::unordered_map<std::string, AudioTrack> AudioTracks;
 
 std::string FormatDuration(double duration){
     if (!std::isfinite(duration) || duration < 0.0){
@@ -58,6 +43,22 @@ std::string FormatDuration(double duration){
     }
     return buffer;
 }
+
+void ensure(bool con, std::string description){
+    if (!con){
+        throw std::runtime_error(description);
+    }
+}
+
+constexpr unsigned char kFaSolidFont[] = {
+    #embed "fonts/Font Awesome 6 Free-Solid-900.otf"
+};
+
+//// UI CONFIGURATION ////
+constexpr ImVec4 BG_COLOR = ImVec4(0.1, 0.1, 0.1, 1);
+constexpr ImVec2 ORIGIN_MARGIN = ImVec2(12.0, 12.0);
+
+std::unordered_map<std::string, AudioTrack> AudioTracks;
 
 void SetupFonts() {
     ImGuiIO& io = ImGui::GetIO();
@@ -83,6 +84,10 @@ void SetupFonts() {
         &icons_config,
         icons_ranges
     );
+}
+
+void BeginGroup(std::string id){
+
 }
 
 int main(int, char**){
@@ -248,11 +253,10 @@ int main(int, char**){
             float rhsPanelSizeX = windowSize.x - 450 - ORIGIN_MARGIN.x * 3;
             if (ImGui::BeginChild("rhs", ImVec2(rhsPanelSizeX, panelSizeY), ImGuiChildFlags_Borders)){
                 ImVec2 region = ImGui::GetContentRegionAvail();
-                ImVec2 textSize = ImGui::CalcTextSize(currentFile.c_str());
 
                 ImVec2 nextPos = ImVec2(
-                    ImGui::GetCursorPosX() + (region.x - textSize.x) * 0.5f,
-                    ImGui::GetCursorPosY() + (region.y - textSize.y) * 0.5f
+                    ImGui::GetCursorPosX() + (region.x - ImGui::CalcTextSize(currentFile.c_str()).x) * 0.5f,
+                    ImGui::GetCursorPosY() + (region.y - ImGui::CalcTextSize(currentFile.c_str()).y) * 0.5f
                 );
 
                 ImGui::SetCursorPos(nextPos);
@@ -262,7 +266,29 @@ int main(int, char**){
                 auto& track = trackIt->second;
 
                 if (trackIt != AudioTracks.end()){
+                    ImGui::BeginGroup(); // TIME GROUP
+
+                    ImGui::TextUnformatted(FormatDuration(Audio::GetAbsProgress(track)).c_str());
+                    ImGui::SameLine();
+                    
+                    static float progress = 0.0f;
+                    static bool dragging = false;
+
+                    progress = !dragging ? (Audio::GetAbsProgress(track) / track.Duration) : progress;
+                    if (ImGui::SliderFloat("##", &progress, 0.0f, 1.0f) && Audio::IsPlaying(track)) {
+                        Audio::Stop(track);
+                    }
+                    dragging = ImGui::IsItemActive();
+
+                    if (ImGui::IsItemDeactivatedAfterEdit()) {
+                        Audio::SeekTo(track, progress * track.Duration);
+                        Audio::Resume(track);
+                    }
+
+                    ImGui::SameLine();
                     ImGui::TextUnformatted(FormatDuration(trackIt->second.Duration).c_str());
+
+                    ImGui::EndGroup();  // TIME GROUP
 
                     if (!Audio::IsPlaying(track)){
                         if (ImGui::Button(ICON_FA_CIRCLE_PLAY)) Audio::Resume(track);

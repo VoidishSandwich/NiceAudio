@@ -4,9 +4,7 @@
     #define WIN32_LEAN_AND_MEAN
 #endif
 
-#include "imgui.h"
-#include "imgui_impl_glfw.h"
-#include "imgui_impl_opengl3.h"
+
 #include <stdio.h>
 
 #include <GLFW/glfw3.h> // Will drag system OpenGL headers

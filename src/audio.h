@@ -10,7 +10,7 @@ struct AudioTrack {
 
     float Volume = 1;
     float Speed = 1;
-
+    
     ma_engine Engine{};
     ma_audio_buffer Buffer{};
     ma_sound Sound;
@@ -99,6 +99,12 @@ namespace Audio {
     void SetSpeed(AudioTrack& track, float speed){
         track.Speed = speed;
         ma_sound_set_pitch(&track.Sound, speed);
+    }
+
+    float GetAbsProgress(AudioTrack& track){
+        float cursorSeconds = 0.0f;
+        auto result = ma_sound_get_cursor_in_seconds(&track.Sound, &cursorSeconds);
+        return result == 0 ? cursorSeconds : 0.0f;
     }
 
     bool IsPlaying(AudioTrack& track){
