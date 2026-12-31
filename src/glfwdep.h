@@ -19,6 +19,9 @@ static void glfwErrorCallback(int error, const char* description){
 namespace glfw {
     inline int Init(){return glfwInit();}
 
+    inline void SetWindowSizeLimits(GLFWwindow* win, int minX, int minY, int maxX, int maxY){
+        glfwSetWindowSizeLimits(win, minX, minY, maxX, maxY);
+    }
     inline void InitErrorCallback(){glfwSetErrorCallback(glfwErrorCallback);}
     inline void WindowHint(int hint, int value){glfwWindowHint(hint, value);}
     inline void MakeContextCurrent(GLFWwindow* window){glfwMakeContextCurrent(window);}

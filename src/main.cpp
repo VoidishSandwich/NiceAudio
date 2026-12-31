@@ -67,7 +67,7 @@ void SetupFonts() {
     ImFontConfig base_config;
     base_config.SizePixels = baseFontSize;
     io.Fonts->AddFontDefaultVector(&base_config);
-
+    
     float iconFontSize = baseFontSize * 2.0f / 3.0f;
     static const ImWchar icons_ranges[] = { ICON_MIN_FA, ICON_MAX_16_FA, 0 };
 
@@ -86,10 +86,6 @@ void SetupFonts() {
     );
 }
 
-void BeginGroup(std::string id){
-
-}
-
 int main(int, char**){
     glfw::InitErrorCallback();
     if (!glfw::Init()){
@@ -106,6 +102,7 @@ int main(int, char**){
     
     auto* window = glfw::MakeWindow(width, height, "NiceAudio huh");
     if (window == nullptr) return 1;
+    glfw::SetWindowSizeLimits(window, 1200, 650, GLFW_DONT_CARE, GLFW_DONT_CARE);
 
     glfw::MakeContextCurrent(window);
     glfw::SwapInterval(1); // Enable vsync
@@ -252,21 +249,19 @@ int main(int, char**){
             ImGui::BeginGroup();
             float rhsPanelSizeX = windowSize.x - 450 - ORIGIN_MARGIN.x * 3;
             if (ImGui::BeginChild("rhs", ImVec2(rhsPanelSizeX, panelSizeY), ImGuiChildFlags_Borders)){
-                ImVec2 region = ImGui::GetContentRegionAvail();
+                ImVec2 regionSize = ImGui::GetContentRegionAvail();
 
-                ImVec2 nextPos = ImVec2(
-                    ImGui::GetCursorPosX() + (region.x - ImGui::CalcTextSize(currentFile.c_str()).x) * 0.5f,
-                    ImGui::GetCursorPosY() + (region.y - ImGui::CalcTextSize(currentFile.c_str()).y) * 0.5f
-                );
+                MyGui::BeginCenterVBox("TIME");
 
-                ImGui::SetCursorPos(nextPos);
-                ImGui::TextUnformatted(currentFile.c_str());
+                ImGui::TextUnformatted(FileSys::GetFileName(currentFile).c_str());
+                ImGui::Dummy(ImVec2(0, 10.0f));
+                MyGui::Separator(std::floor(regionSize.x * 0.75));
+                ImGui::Dummy(ImVec2(0, 10.0f));
 
                 auto trackIt = AudioTracks.find(currentFile);
-                auto& track = trackIt->second;
-
                 if (trackIt != AudioTracks.end()){
-                    ImGui::BeginGroup(); // TIME GROUP
+                    auto& track = trackIt->second;
+                    MyGui::BeginCenterGroup("Progress");
 
                     ImGui::TextUnformatted(FormatDuration(Audio::GetAbsProgress(track)).c_str());
                     ImGui::SameLine();
@@ -287,17 +282,42 @@ int main(int, char**){
 
                     ImGui::SameLine();
                     ImGui::TextUnformatted(FormatDuration(trackIt->second.Duration).c_str());
+                    ImGui::Dummy(ImVec2(0, 10.0f));
 
-                    ImGui::EndGroup();  // TIME GROUP
+                    MyGui::EndCenterGroup("Progress");
+
+                    //////////////////////////////////////////////
+
+                    MyGui::BeginCenterGroup("PlayBar");
+                    ImGui::PushFont(nullptr, 30.0f);
+
+                    if (ImGui::Button(ICON_FA_BACKWARD_STEP)){
+                        Audio::SeekTo(track, std::clamp(Audio::GetAbsProgress(track) - 5.0, 0.0, track.Duration));
+                        Audio::Resume(track);
+                    }
+                    ImGui::SameLine();
 
                     if (!Audio::IsPlaying(track)){
                         if (ImGui::Button(ICON_FA_CIRCLE_PLAY)) Audio::Resume(track);
                     } else {
                         if (ImGui::Button(ICON_FA_CIRCLE_STOP)) Audio::Stop(track);
                     }
-                } else if (!currentFile.empty()){
+                    ImGui::SameLine();
+
+                    if (ImGui::Button(ICON_FA_FORWARD_STEP)){
+                        Audio::SeekTo(track, std::clamp(Audio::GetAbsProgress(track) + 5.0, 0.0, track.Duration));
+                        Audio::Resume(track);
+                    }
+
+                    ImGui::PopFont();
+                    MyGui::EndCenterGroup("PlayBar");
+                } 
+
+                else if (!currentFile.empty()){
                     ImGui::TextUnformatted("Audio is not loaded");
                 }
+
+                MyGui::EndCenterVBox("TIME");
             }
             ImGui::EndChild(); 
             ImGui::EndGroup();

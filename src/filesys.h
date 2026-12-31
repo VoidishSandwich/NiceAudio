@@ -51,6 +51,10 @@ namespace FileSys {
         path = (file::path(parent) / file::path(dirName)).string();
         return !err;
     }
+
+    inline std::string GetFileName(const std::string& filePath){
+        return file::path(filePath).filename().string();
+    }
     
     inline std::string GetFileExtension(const std::string& fileName){
         return file::path(fileName).extension().string();
