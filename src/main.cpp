@@ -44,6 +44,10 @@ std::string FormatDuration(double duration){
     return buffer;
 }
 
+ImU32 Float4ToU32(const ImVec4& float4){
+    return ImGui::ColorConvertFloat4ToU32(float4);
+}
+
 void ensure(bool con, std::string description){
     if (!con){
         throw std::runtime_error(description);
@@ -54,9 +58,13 @@ constexpr unsigned char kFaSolidFont[] = {
     #embed "fonts/Font Awesome 6 Free-Solid-900.otf"
 };
 
-//// UI CONFIGURATION ////
+//////////////////// UI CONFIGURATION ////////////////////
 constexpr ImVec4 BG_COLOR = ImVec4(0.1, 0.1, 0.1, 1);
 constexpr ImVec2 ORIGIN_MARGIN = ImVec2(12.0, 12.0);
+
+constexpr ImVec2 WIN_MIN_SIZE = ImVec2(1200, 650);
+constexpr float  DRAWER_TWEEN_DURATION = 0.12;
+constexpr int    DRAWER_WIDTH = 600; 
 
 std::unordered_map<std::string, AudioTrack> AudioTracks;
 
@@ -86,6 +94,17 @@ void SetupFonts() {
     );
 }
 
+ImVec2 calcButtonSize(std::string text){
+    // 'true' strips "##id" suffixes
+    ImVec2 textSize = ImGui::CalcTextSize(text.c_str(), nullptr, true); 
+    ImVec2 padding = ImGui::GetStyle().FramePadding;
+
+    return ImVec2(
+        textSize.x + padding.x * 2.0f,
+        textSize.y + padding.y * 2.0f
+    );
+}
+
 int main(int, char**){
     glfw::InitErrorCallback();
     if (!glfw::Init()){
@@ -102,7 +121,7 @@ int main(int, char**){
     
     auto* window = glfw::MakeWindow(width, height, "NiceAudio huh");
     if (window == nullptr) return 1;
-    glfw::SetWindowSizeLimits(window, 1200, 650, GLFW_DONT_CARE, GLFW_DONT_CARE);
+    glfw::SetWindowSizeLimits(window, WIN_MIN_SIZE.x, 650, GLFW_DONT_CARE, GLFW_DONT_CARE);
 
     glfw::MakeContextCurrent(window);
     glfw::SwapInterval(1); // Enable vsync
@@ -128,7 +147,7 @@ int main(int, char**){
     const char* glsl_version = nullptr;
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init(glsl_version);
-
+    
     //////////////////////// MAIN LOGIC ////////////////////////
     std::string AppDirectory{};
     std::string AudioDirectory{};
@@ -159,6 +178,9 @@ int main(int, char**){
         }
     };
     
+    bool drawerIsOpen = false; // always but only false if drawerProgress = 0
+    float drawerProgress = 0; // 0 = hidden, 1 = active
+
     auto renderFrame = [&]() {
         if (FileDialog::IsReady()){
             importLocally();
@@ -169,7 +191,8 @@ int main(int, char**){
         ImGui::NewFrame();
 
         /*///////////// MAIN WINDOW /////////////*/ {
-            ImVec2 windowSize = ImGui::GetIO().DisplaySize;
+            auto ImGuiIO = ImGui::GetIO();
+            ImVec2 windowSize = ImGuiIO.DisplaySize;
             ImGui::SetNextWindowPos(ImVec2(0, 0));
             ImGui::SetNextWindowSize(windowSize);
 
@@ -248,10 +271,12 @@ int main(int, char**){
 
             ImGui::BeginGroup();
             float rhsPanelSizeX = windowSize.x - 450 - ORIGIN_MARGIN.x * 3;
-            if (ImGui::BeginChild("rhs", ImVec2(rhsPanelSizeX, panelSizeY), ImGuiChildFlags_Borders)){
+            ImGui::BeginChild("rhs", ImVec2(rhsPanelSizeX, panelSizeY), ImGuiChildFlags_Borders); {
                 ImVec2 regionSize = ImGui::GetContentRegionAvail();
+                ImVec2 rhsOrigin = ImGui::GetCursorScreenPos();
+                ImVec2 rhsEnd = rhsOrigin + regionSize;
 
-                MyGui::BeginCenterVBox("TIME");
+                MyGui::BeginCenterVBox("PlayScreen");
 
                 ImGui::TextUnformatted(FileSys::GetFileName(currentFile).c_str());
                 ImGui::Dummy(ImVec2(0, 10.0f));
@@ -312,16 +337,55 @@ int main(int, char**){
                     ImGui::PopFont();
                     MyGui::EndCenterGroup("PlayBar");
                 } 
-
                 else if (!currentFile.empty()){
                     ImGui::TextUnformatted("Audio is not loaded");
                 }
 
-                MyGui::EndCenterVBox("TIME");
+                MyGui::EndCenterVBox("PlayScreen");
+                
+                //////////////////////// CONFIG DRAWER ////////////////////////
+                int buttonOffset = DRAWER_WIDTH * drawerProgress;
+                int buttonSizeX = calcButtonSize("<").x;
+                ImGui::SetCursorScreenPos(ImVec2(
+                    rhsOrigin.x + regionSize.x - buttonSizeX - buttonOffset,
+                    rhsOrigin.y + 40.0f
+                ));
+                
+                ImGui::GetWindowDrawList()->AddRectFilled(rhsOrigin, rhsEnd, Float4ToU32(ImVec4(
+                    0, 0, 0, drawerProgress * 0.5
+                )), 6.0f);
+
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.1, 0.1, 0.1, 1));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.2, 0.2, 0.2, 1));
+                ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(0.3, 0.3, 0.3, 1));
+                if (ImGui::Button("<")){
+                    if (!drawerIsOpen)        
+                        drawerIsOpen = true;
+                    else if (drawerProgress >= 1) 
+                        drawerIsOpen = false;
+                }
+                ImGui::PopStyleColor(3);
+
+                if (drawerIsOpen && drawerProgress < 1){
+                    drawerProgress += ImGui::GetIO().DeltaTime / DRAWER_TWEEN_DURATION;
+                } else if (!drawerIsOpen && drawerProgress > 0){
+                    drawerProgress -= ImGui::GetIO().DeltaTime / DRAWER_TWEEN_DURATION;
+                }
+                drawerProgress = std::clamp(drawerProgress, 0.0f, 1.0f);
+
+                //////////////////////// CONFIG ////////////////////////
+                ImGui::SetCursorScreenPos(ImVec2(
+                    ImGui::GetItemRectMin().x + buttonSizeX + 5, 
+                    rhsOrigin.y
+                ));
+
+                ImGui::BeginChild("cf", ImVec2(DRAWER_WIDTH, rhsEnd.y - rhsOrigin.y), ImGuiChildFlags_Borders);
+
+                ImGui::EndChild();
             }
             ImGui::EndChild(); 
             ImGui::EndGroup();
-
+            
             ImGui::PopStyleVar(2);
             ImGui::PopStyleColor(2);
 
