@@ -18,30 +18,13 @@
 #include "ffdep.h"
 #include "audio.h"
 #include "mygui.h"
+#include "fmt.h"
+#include <cstring>
 
 void darkenWindowTopbar(GLFWwindow* window){
     HWND hwnd = glfwGetWin32Window(window);
     BOOL useDarkMode = TRUE;
     DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &useDarkMode, sizeof(useDarkMode));
-}
-
-std::string FormatDuration(double duration){
-    if (!std::isfinite(duration) || duration < 0.0){
-        return "Unknown";
-    }
-
-    const int totalSeconds = static_cast<int>(duration + 0.5);
-    const int hours = totalSeconds / 3600;
-    const int minutes = (totalSeconds % 3600) / 60;
-    const int seconds = totalSeconds % 60;
-
-    char buffer[32];
-    if (hours > 0){
-        std::snprintf(buffer, sizeof(buffer), "%d:%02d:%02d", hours, minutes, seconds);
-    } else {
-        std::snprintf(buffer, sizeof(buffer), "%d:%02d", minutes, seconds);
-    }
-    return buffer;
 }
 
 ImU32 Float4ToU32(const ImVec4& float4){
@@ -92,6 +75,32 @@ void SetupFonts() {
         &icons_config,
         icons_ranges
     );
+}
+
+int FilterTimeChars(ImGuiInputTextCallbackData* data) {
+    ImWchar c = data->EventChar;
+    if ((c >= '0' && c <= '9')) {
+        return 0;
+    } else if (c == ':') {
+        const char* buf = static_cast<const char*>(data->UserData);
+        if (buf && std::strchr(buf, ':') == nullptr) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+int FilterFloatChars(ImGuiInputTextCallbackData* data){
+    ImWchar c = data->EventChar;
+    if ((c >= '0' && c <= '9')) {
+        return 0;
+    } else if (c == '.') {
+        const char* buf = static_cast<const char*>(data->UserData);
+        if (buf && std::strchr(buf, '.') == nullptr) {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 ImVec2 calcButtonSize(std::string text){
@@ -372,7 +381,7 @@ int main(int, char**){
                     drawerProgress -= ImGui::GetIO().DeltaTime / DRAWER_TWEEN_DURATION;
                 }
                 drawerProgress = std::clamp(drawerProgress, 0.0f, 1.0f);
-
+                
                 //////////////////////// CONFIG ////////////////////////
                 ImGui::SetCursorScreenPos(ImVec2(
                     ImGui::GetItemRectMin().x + buttonSizeX + 5, 
@@ -380,6 +389,42 @@ int main(int, char**){
                 ));
 
                 ImGui::BeginChild("cf", ImVec2(DRAWER_WIDTH, rhsEnd.y - rhsOrigin.y), ImGuiChildFlags_Borders);
+                
+                ImGui::Dummy(ImVec2(1, 2.0));
+                ImGui::Text("Configuration");
+                ImGui::Dummy(ImVec2(0, 1.0));
+                MyGui::Separator(DRAWER_WIDTH * 0.9);
+                ImGui::Dummy(ImVec2(1, 2.0));
+
+                static char regionStart[16];
+                static char regionEnd[16];
+                auto startSize = IM_ARRAYSIZE(regionStart);
+                auto endSize = IM_ARRAYSIZE(regionEnd);
+                
+                ImGui::Text("Playback Region");
+                ImGui::Dummy(ImVec2(1, 2.0));
+                ImGui::SetNextItemWidth(120.0f);
+                ImGui::InputTextWithHint("##rs", "0:00", regionStart, startSize, 2097152, FilterTimeChars, regionStart);
+                ImGui::SameLine();
+                ImGui::Text("to");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(120.0f);
+                ImGui::InputTextWithHint("##re", "0:00", regionEnd, endSize, 2097152, FilterTimeChars, regionEnd);
+
+                static char fadeInSec[8];
+                static char fadeOutSec[8];
+                auto fadeInSize = IM_ARRAYSIZE(fadeInSec);
+                auto fadeOutSize = IM_ARRAYSIZE(fadeOutSec);
+
+                ImGui::Dummy(ImVec2(0, 10.0));
+                ImGui::Text("Fade In Duration ");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(120.0f);
+                ImGui::InputTextWithHint("##fi", "0.0", fadeInSec, fadeInSize, 2097152, FilterFloatChars, fadeInSec);
+                ImGui::Text("Fade Out Duration");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(120.0f);
+                ImGui::InputTextWithHint("##fo", "0.0", fadeOutSec, fadeOutSize, 2097152, FilterFloatChars, fadeOutSec);
 
                 ImGui::EndChild();
             }
